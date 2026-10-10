@@ -1,0 +1,30 @@
+Summary,Issue key,Issue id,Issue Type,Status,Priority,Assignee,Reporter,Created,Resolved,Due date,Labels,Labels,Sprint,Sprint,Parent,Description,Comment,Comment,Custom field (Story Points)
+Launch Madison pilot,MAD-1,10001,Epic,In Progress,High,Dana Lee,Dana Lee,02/Sep/26 9:00 AM,,30/Nov/26,launch,,,,,"h2. Goal
+Get *ten* agents live in {{Madison}}.",,,
+Agent profile page,MAD-2,10002,Story,Done,Medium,Sam Ortiz,Dana Lee,03/Sep/26 10:15 AM,14/Sep/26 4:00 PM,,web,design,Sprint 1,,MAD-1,"As an agent I want a profile.
+
+* photo
+* bio
+* service areas","14/Sep/26 4:05 PM;5f8d1;Shipped, looks good.",,5
+Upload headshot,MAD-3,10003,Sub-task,Done,Medium,Sam Ortiz,Sam Ortiz,04/Sep/26 11:00 AM,10/Sep/26 2:00 PM,,web,,Sprint 1,,MAD-2,Resize to 512px.,,,2
+Bio editor,MAD-4,10004,Sub-task,Done,Low,Sam Ortiz,Sam Ortiz,04/Sep/26 11:05 AM,12/Sep/26 2:00 PM,,web,,Sprint 1,,MAD-2,,,,3
+Search by neighborhood,MAD-5,10005,Story,Done,High,Priya N,Dana Lee,05/Sep/26 9:30 AM,16/Sep/26 5:00 PM,,search,,Sprint 1,,MAD-1,Uses {{tsvector}}.,,,8
+Login redirect loops on Safari,MAD-6,10006,Bug,Done,Highest,Priya N,Dana Lee,08/Sep/26 8:00 AM,09/Sep/26 12:00 PM,,safari,auth,Sprint 1,,,"h3. Steps
+# Open the app in Safari
+# Sign in
+
+Redirects forever.",09/Sep/26 12:10 PM;5f8d2;Fixed cookie SameSite.,09/Sep/26 12:20 PM;5f8d1;Verified.,3
+Map clusters overlap,MAD-7,10007,Bug,In Progress,High,Sam Ortiz,Priya N,20/Sep/26 3:00 PM,,,map,,Sprint 2,,,Markers stack at zoom 10.,,,5
+Email digest,MAD-8,10008,Story,To Do,Medium,Dana Lee,Dana Lee,21/Sep/26 9:00 AM,,15/Oct/26,email,,Sprint 2,Sprint 1,MAD-1,Daily summary email.,,,8
+Digest template,MAD-9,10009,Sub-task,To Do,Medium,Dana Lee,Dana Lee,21/Sep/26 9:10 AM,,,email,,Sprint 2,,MAD-8,,,,3
+Slack webhook,MAD-10,10010,Task,In Review,Medium,Priya N,Dana Lee,22/Sep/26 1:00 PM,,,slack,,Sprint 2,,MAD-8,Post digest to Slack.,,,2
+Rate limit the public form,MAD-11,10011,Task,To Do,High,,Dana Lee,23/Sep/26 1:00 PM,,,security,,Sprint 2,,,,,,2
+Improve empty states,MAD-12,10012,Improvement,Backlog,Low,,Sam Ortiz,24/Sep/26 9:00 AM,,,ux,,,,,,,,3
+Dark mode,MAD-13,10013,New Feature,Backlog,Low,,Priya N,25/Sep/26 9:00 AM,,,ux,,,,,,,,5
+Photo upload fails over 10MB,MAD-14,10014,Bug,To Do,Medium,Jordan Q,Priya N,26/Sep/26 9:00 AM,,,upload,,,,,No error shown.,,,2
+Agent import from CSV,MAD-15,10015,Story,Backlog,Medium,,Dana Lee,27/Sep/26 9:00 AM,,,import,,,,MAD-1,,,,13
+Audit logging,MAD-16,10016,Task,Backlog,Medium,,Dana Lee,28/Sep/26 9:00 AM,,,,,,,,,,,5
+Accessibility pass,MAD-17,10017,Task,On Hold,Medium,,Priya N,29/Sep/26 9:00 AM,,,a11y,,,,,,,,5
+Update onboarding copy,MAD-18,10018,Task,Done,Low,Sam Ortiz,Dana Lee,30/Sep/26 9:00 AM,01/Oct/26 9:00 AM,,docs,,Sprint 2,,,,,,1
+Pricing page,MAD-19,10019,Story,To Do,Medium,Dana Lee,Dana Lee,01/Oct/26 9:00 AM,,,web,,,,,,,,5
+Customer interview notes,MAD-20,10020,Spike,To Do,Low,,Dana Lee,02/Oct/26 9:00 AM,,,research,,,,,Talk to five agents.,,,2
