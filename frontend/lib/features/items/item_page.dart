@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/load_cubit.dart';
+import '../../core/mention_field.dart';
 import '../../core/models.dart';
 import '../../core/widgets.dart';
 import '../workspace/workspace_cubit.dart';
@@ -208,7 +209,7 @@ class _ItemBodyState extends State<_ItemBody> {
       final members = ws.members.where((m) => m['role'] != 'guest').toList();
       final pc = asJson(ws.projects.firstWhere((p) => p['key'] == it.projectKey, orElse: () => <String, dynamic>{}));
       final scale = '${asJson(pc['settings'])['points_scale'] ?? 'fibonacci'}';
-      final pointOptions = scale == 'fibonacci' ? [1, 2, 3, 5, 8, 13, 21] : scale == 'linear' ? [for (var i = 1; i <= 10; i++) i] : <int>[];
+      final pointOptions = scale == 'fibonacci' ? [1, 2, 3, 5, 8, 13, 21] : scale == 'linear' ? [for (var i = 1; i <= 10; i++) i] : scale == 'hours' ? [4, 8] : <int>[];
       final props = _props(context, it, canWrite, members, sprints, pointOptions);
       final main = _main(context, it, j, canWrite, children, comments, attachments, activity);
       return Scaffold(
@@ -425,7 +426,13 @@ class _ItemBodyState extends State<_ItemBody> {
           ),
       ]),
       if (_editDesc)
-        TextField(controller: _desc, minLines: 5, maxLines: 20, decoration: const InputDecoration(hintText: 'Markdown supported'))
+        MentionField(
+          controller: _desc,
+          members: ws(context).members,
+          minLines: 5,
+          maxLines: 20,
+          decoration: const InputDecoration(hintText: 'Markdown supported · type @ to mention someone'),
+        )
       else if (it.description.trim().isEmpty)
         Text(canWrite ? 'No description. Click Edit to add one.' : 'No description.', style: TextStyle(color: t.colorScheme.outline))
       else
@@ -493,11 +500,10 @@ class _ItemBodyState extends State<_ItemBody> {
       if (ws(context).canWrite || ws(context).role == 'guest')
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
-            child: TextField(
+            child: MentionField(
               controller: _comment,
-              minLines: 1,
-              maxLines: 6,
-              decoration: const InputDecoration(hintText: 'Write a comment… use @name to mention'),
+              members: ws(context).members,
+              decoration: const InputDecoration(hintText: 'Write a comment… type @ to mention someone'),
             ),
           ),
           const SizedBox(width: 8),

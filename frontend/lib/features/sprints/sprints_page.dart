@@ -9,7 +9,6 @@ import '../../core/mountains.dart';
 import '../../core/widgets.dart';
 import '../workspace/shell.dart';
 import '../workspace/workspace_cubit.dart';
-import 'sprints_view.dart';
 
 /// Sprints across every project the user can see: active first, then planned, then recent.
 class SprintsPage extends StatelessWidget {

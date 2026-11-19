@@ -226,6 +226,10 @@ func TestJourneyTokens(t *testing.T) {
 	}
 	e.expect(e.do("GET", base+"/projects/TOK/items", ro, nil), 200, "read via token")
 	e.expect(e.do("POST", base+"/projects/TOK/items", ro, map[string]any{"title": "nope"}), 403, "read-only token writes")
+	ag := e.expect(e.do("POST", base+"/tokens", alice, map[string]any{"name": "standup-agent", "scope": "agent"}), 201, "agent token").str("token")
+	e.expect(e.do("GET", base+"/projects/TOK/items", ag, nil), 200, "agent token reads")
+	e.expect(e.do("POST", base+"/projects/TOK/items", ag, map[string]any{"title": "nope"}), 403, "agent token cannot write until Phase 8b")
+	e.expect(e.do("POST", base+"/tokens", alice, map[string]any{"name": "bad scope", "scope": "root"}), 400, "unknown scope")
 	e.expect(e.do("POST", base+"/tokens", rw, map[string]any{"name": "escalate"}), 403, "tokens cannot mint tokens")
 	det := e.expect(e.do("GET", base+"/items/TOK-1", alice, nil), 200, "detail")
 	found := false

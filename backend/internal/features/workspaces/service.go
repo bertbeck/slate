@@ -281,7 +281,7 @@ func (s *Service) issue(ws *Workspace, a *common.Actor, inv *Invitation) (*Invit
 	if err := s.repo.db.Save(inv).Error; err != nil {
 		return nil, common.ErrInternal("could not save invitation")
 	}
-	link := s.cfg.AppBaseURL + "/#/invite?token=" + url.QueryEscape(raw)
+	link := s.cfg.AppBaseURL + "/invite?token=" + url.QueryEscape(raw)
 	dev, err := s.mailer.Send(mail.Message{
 		To:      inv.Email,
 		Subject: fmt.Sprintf("%s invited you to %s on Slate", a.Name, ws.Name),
@@ -508,6 +508,7 @@ func (s *Service) DeleteWorkspaceData(tx *gorm.DB, wsID uuid.UUID) error {
 		"DELETE FROM notifications WHERE workspace_id = @w",
 		"UPDATE items SET parent_id = NULL WHERE workspace_id = @w",
 		"DELETE FROM items WHERE workspace_id = @w",
+		"DELETE FROM sprint_commitments WHERE sprint_id IN (SELECT id FROM sprints WHERE workspace_id = @w)",
 		"DELETE FROM sprints WHERE workspace_id = @w",
 		"DELETE FROM labels WHERE workspace_id = @w",
 		"DELETE FROM import_jobs WHERE workspace_id = @w",

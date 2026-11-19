@@ -50,7 +50,7 @@ func (s *Service) comments(itemID uuid.UUID) ([]CommentDTO, error) {
 	}
 	out := make([]CommentDTO, len(rows))
 	for i, r := range rows {
-		d := CommentDTO{ID: r.ID, AuthorName: r.AuthorName, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt}
+		d := CommentDTO{ID: r.ID, AuthorName: r.AuthorName, Body: r.Body, Source: r.Source, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt}
 		if r.AuthorID != nil {
 			d.Author = users.ToBrief(people[*r.AuthorID])
 			if d.Author != nil {
@@ -81,7 +81,7 @@ func (s *Service) AddComment(a *common.Actor, key, body string) (*CommentDTO, er
 	if body == "" || len(body) > 20000 {
 		return nil, common.ErrBadRequest("a comment is 1–20,000 characters")
 	}
-	c := &Comment{ItemID: it.ID, AuthorID: &a.UserID, AuthorName: a.Name, Body: body}
+	c := &Comment{ItemID: it.ID, AuthorID: &a.UserID, AuthorName: a.Name, Body: body, Source: "web"}
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(c).Error; err != nil {
 			return common.ErrInternal("could not post comment")
@@ -116,7 +116,7 @@ func (s *Service) AddComment(a *common.Actor, key, body string) (*CommentDTO, er
 	if err != nil {
 		return nil, err
 	}
-	out := CommentDTO{ID: c.ID, AuthorName: a.Name, Body: c.Body, CreatedAt: c.CreatedAt,
+	out := CommentDTO{ID: c.ID, AuthorName: a.Name, Body: c.Body, Source: c.Source, CreatedAt: c.CreatedAt,
 		Author: &users.Brief{ID: a.UserID, Name: a.Name, Email: a.Email}}
 	return &out, nil
 }
@@ -143,7 +143,7 @@ func (s *Service) EditComment(a *common.Actor, key string, id uuid.UUID, body st
 	if err := s.db.Save(&c).Error; err != nil {
 		return nil, common.ErrInternal("could not save comment")
 	}
-	return &CommentDTO{ID: c.ID, AuthorName: a.Name, Body: c.Body, CreatedAt: c.CreatedAt, EditedAt: c.EditedAt,
+	return &CommentDTO{ID: c.ID, AuthorName: a.Name, Body: c.Body, Source: c.Source, CreatedAt: c.CreatedAt, EditedAt: c.EditedAt,
 		Author: &users.Brief{ID: a.UserID, Name: a.Name, Email: a.Email}}, nil
 }
 

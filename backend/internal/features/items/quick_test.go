@@ -58,7 +58,7 @@ func TestParseQuick(t *testing.T) {
 }
 
 func TestValidPoints(t *testing.T) {
-	if !validPoints("fibonacci", 8) || validPoints("fibonacci", 4) || !validPoints("linear", 4) || validPoints("linear", 11) || validPoints("none", 1) {
+	if !validPoints("fibonacci", 8) || validPoints("fibonacci", 4) || !validPoints("linear", 4) || validPoints("linear", 11) || validPoints("none", 1) || !validPoints("hours", 4) || !validPoints("hours", 8) || validPoints("hours", 5) {
 		t.Fatal("points validation is wrong")
 	}
 }

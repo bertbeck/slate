@@ -159,11 +159,18 @@ func (h *Handler) Export(c *gin.Context) {
 
 // DELETE /me
 func (h *Handler) DeleteMe(c *gin.Context) {
-	if err := h.svc.DeleteAccount(common.UserIDFrom(c)); err != nil {
+	// The export is taken first and returned, because nothing is left to export afterwards.
+	id := common.UserIDFrom(c)
+	out, err := h.svc.Export(id)
+	if err != nil {
 		common.Fail(c, err)
 		return
 	}
-	common.NoContent(c)
+	if err := h.svc.DeleteAccount(id); err != nil {
+		common.Fail(c, err)
+		return
+	}
+	common.OK(c, gin.H{"deleted": true, "export": out})
 }
 
 // POST /auth/logout — tokens are stateless, so this is a client-side drop.

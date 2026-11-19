@@ -154,8 +154,12 @@ type Comment struct {
 	// AuthorName preserves a name when no user matches (Jira import) or after deletion.
 	AuthorName string `gorm:"size:120"`
 	Body       string `gorm:"type:text;not null"`
-	CreatedAt  time.Time
-	EditedAt   *time.Time
+	// Source says where the comment came from: web, slack, agent or import.
+	Source string `gorm:"size:12;not null;default:'web'"`
+	// SourceRef is the external id (for example a Slack message timestamp), used to avoid duplicates.
+	SourceRef *string `gorm:"size:200;index"`
+	CreatedAt time.Time
+	EditedAt  *time.Time
 }
 
 func (Comment) TableName() string { return "comments" }

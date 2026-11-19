@@ -310,6 +310,8 @@ func validPoints(scale string, pts int) bool {
 		return false
 	case projects.ScaleLinear:
 		return pts >= 1 && pts <= 10
+	case projects.ScaleHours:
+		return pts == 4 || pts == 8
 	default:
 		switch pts {
 		case 1, 2, 3, 5, 8, 13, 21:
@@ -505,6 +507,8 @@ func scaleHint(scale string) string {
 	switch scale {
 	case projects.ScaleLinear:
 		return "1–10"
+	case projects.ScaleHours:
+		return "4 or 8 hours"
 	case projects.ScaleNone:
 		return "points are switched off"
 	}

@@ -43,6 +43,7 @@ class ProjectSettingsView extends StatelessWidget {
               items: const [
                 DropdownMenuItem(value: 'fibonacci', child: Text('Fibonacci (1, 2, 3, 5, 8, 13, 21)')),
                 DropdownMenuItem(value: 'linear', child: Text('Linear (1–10)')),
+                DropdownMenuItem(value: 'hours', child: Text('Hours (tickets sized 4 or 8)')),
                 DropdownMenuItem(value: 'none', child: Text('No points (count items)')),
               ],
               onChanged: (v) => v == null ? null : _save(context, {'settings': {'points_scale': v}}),

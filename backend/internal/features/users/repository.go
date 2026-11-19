@@ -3,9 +3,11 @@ package users
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"slate/internal/common"
 )
@@ -69,4 +71,39 @@ func (r *Repository) Save(u *User) error {
 		return common.ErrInternal("could not save user")
 	}
 	return nil
+}
+
+// SetIdentity links the user to an account at a provider (for example a Slack
+// user id), replacing any earlier link for that provider.
+func (r *Repository) SetIdentity(userID uuid.UUID, provider, externalID string, confirmed bool) error {
+	id := Identity{UserID: userID, Provider: provider, ExternalID: externalID}
+	if confirmed {
+		now := time.Now().UTC()
+		id.ConfirmedAt = &now
+	}
+	err := r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "provider"}},
+		DoUpdates: clause.AssignmentColumns([]string{"external_id", "confirmed_at"}),
+	}).Create(&id).Error
+	if err != nil {
+		if strings.Contains(err.Error(), "duplicate key") {
+			return common.ErrConflict("that %s account is already linked to someone else", provider)
+		}
+		return common.ErrInternal("could not save the link")
+	}
+	return nil
+}
+
+// UserByIdentity finds the person linked to a provider id.
+func (r *Repository) UserByIdentity(provider, externalID string) (*User, error) {
+	var u User
+	err := r.db.Joins("JOIN user_identities i ON i.user_id = users.id").
+		Where("i.provider = ? AND i.external_id = ?", provider, externalID).First(&u).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, common.ErrNotFound("no one is linked to that account")
+		}
+		return nil, common.ErrInternal("could not look up the link")
+	}
+	return &u, nil
 }

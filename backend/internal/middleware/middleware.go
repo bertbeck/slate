@@ -193,8 +193,12 @@ func WorkspaceScope(svc *workspaces.Service) gin.HandlerFunc {
 				common.Fail(c, common.ErrForbidden("this API token belongs to a different workspace"))
 				return
 			}
-			if t.Scope == tokens.ScopeRead && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
-				common.Fail(c, common.ErrForbidden("this API token is read-only"))
+			if (t.Scope == tokens.ScopeRead || t.Scope == tokens.ScopeAgent) && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+				if t.Scope == tokens.ScopeAgent {
+					common.Fail(c, common.ErrForbidden("agent tokens cannot make changes yet"))
+				} else {
+					common.Fail(c, common.ErrForbidden("this API token is read-only"))
+				}
 				return
 			}
 			id := t.ID

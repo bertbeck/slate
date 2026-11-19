@@ -58,7 +58,7 @@ func (s *Service) RequestMagicLink(email, next string) (devLink string, err erro
 	if err != nil {
 		return "", err
 	}
-	link := s.cfg.AppBaseURL + "/#/auth/verify?token=" + url.QueryEscape(raw)
+	link := s.cfg.AppBaseURL + "/auth/verify?token=" + url.QueryEscape(raw)
 	if strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") {
 		link += "&next=" + url.QueryEscape(next)
 	}
@@ -139,6 +139,9 @@ func (s *Service) DeleteAccount(id uuid.UUID) error {
 			if err := e.EraseUser(tx, id); err != nil {
 				return err
 			}
+		}
+		if err := tx.Delete(&users.Identity{}, "user_id = ?", id).Error; err != nil {
+			return common.ErrInternal("could not delete account")
 		}
 		if err := tx.Delete(&users.User{}, "id = ?", id).Error; err != nil {
 			return common.ErrInternal("could not delete account")

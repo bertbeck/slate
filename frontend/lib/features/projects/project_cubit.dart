@@ -19,6 +19,7 @@ class ProjectState extends Equatable {
   List<int> get pointOptions => switch (pointsScale) {
         'fibonacci' => [1, 2, 3, 5, 8, 13, 21],
         'linear' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        'hours' => [4, 8],
         _ => [],
       };
 

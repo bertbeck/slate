@@ -221,18 +221,23 @@ func (s *Service) JSON(c *gin.Context) {
 		ids[i] = d.ID
 	}
 	cm := s.comments(ids)
+	files := s.items.AttachmentsFor(ids)
 	out := make([]map[string]any, 0, len(dtos))
 	for _, d := range dtos {
 		cs := []map[string]any{}
 		for _, x := range cm[d.ID] {
 			cs = append(cs, map[string]any{"author": x.AuthorName, "body": x.Body, "created_at": x.CreatedAt})
 		}
-		out = append(out, map[string]any{"item": d, "comments": cs})
+		atts := files[d.ID]
+		if atts == nil {
+			atts = []items.AttachmentDTO{}
+		}
+		out = append(out, map[string]any{"item": d, "comments": cs, "attachments": atts})
 	}
 	var sp []map[string]any
 	s.db.Table("sprints").Where("project_id = ?", p.ID).Order("number").Find(&sp)
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-export.json"`, p.Key))
-	c.JSON(http.StatusOK, gin.H{"exported_at": time.Now().UTC(), "project": gin.H{"key": p.Key, "name": p.Name}, "sprints": sp, "items": out})
+	c.JSON(http.StatusOK, gin.H{"exported_at": time.Now().UTC(), "project": gin.H{"key": p.Key, "name": p.Name, "description": p.Description, "status": p.Status, "sections": p.Sections}, "note": "attachment URLs are signed links that expire after 24 hours; open them on this server", "sprints": sp, "items": out})
 }
 
 // Markdown writes a human-readable PROJECT.md.
@@ -264,6 +269,7 @@ func (s *Service) Markdown(c *gin.Context) {
 		}
 		return fmt.Sprintf("- %s **%s** %s — %s", box, d.Key, d.Title, strings.Join(extra, ", "))
 	}
+	var gb strings.Builder // goals are written after the overview
 	var goals []items.ItemDTO
 	for _, d := range dtos {
 		if d.Kind == items.KindGoal {
@@ -271,43 +277,102 @@ func (s *Service) Markdown(c *gin.Context) {
 		}
 	}
 	if len(goals) > 0 {
-		b.WriteString("## Goals\n\n")
+		gb.WriteString("## Goals\n\n")
 		for _, g := range goals {
 			pr := ""
 			if g.Progress != nil {
 				pr = fmt.Sprintf(" — %d of %d %s done", g.Progress.Done, g.Progress.Total, g.Progress.Basis)
 			}
-			fmt.Fprintf(&b, "- **%s** %s%s\n", g.Key, g.Title, pr)
+			fmt.Fprintf(&gb, "- **%s** %s%s\n", g.Key, g.Title, pr)
 		}
-		b.WriteString("\n")
+		gb.WriteString("\n")
 	}
-	groups := map[string][]items.ItemDTO{}
-	order := []string{}
+	// Active sprint, if there is one.
+	var sp struct {
+		ID        uuid.UUID
+		Name      string
+		Goal      string
+		StartDate time.Time
+		EndDate   time.Time
+	}
+	hasSprint := s.db.Table("sprints").Where("project_id = ? AND state = 'active'", p.ID).Limit(1).Scan(&sp).RowsAffected > 0
+
+	var open, done, openPts, donePts int
+	byStatus := map[string][]items.ItemDTO{}
+	var inbox, inSprint []items.ItemDTO
 	for _, d := range dtos {
 		if d.Kind == items.KindGoal {
 			continue
 		}
-		g := d.SprintName
-		if g == "" {
-			g = "Backlog"
-		}
 		if d.Triage != "none" {
-			g = "Inbox"
+			inbox = append(inbox, d)
+			continue
 		}
-		if _, ok := groups[g]; !ok {
-			order = append(order, g)
+		pts := 0
+		if d.Points != nil {
+			pts = *d.Points
 		}
-		groups[g] = append(groups[g], d)
+		if d.Status == "done" {
+			done++
+			donePts += pts
+			continue
+		}
+		open++
+		openPts += pts
+		byStatus[d.Status] = append(byStatus[d.Status], d)
+		if hasSprint && d.SprintID != nil && *d.SprintID == sp.ID {
+			inSprint = append(inSprint, d)
+		}
 	}
-	for _, g := range order {
-		fmt.Fprintf(&b, "## %s\n\n", g)
-		for _, d := range groups[g] {
+	// The overview goes first, so the file reads top-down as a project brief.
+	overview := "## Overview\n\n"
+	if strings.TrimSpace(p.Description) != "" {
+		overview += strings.TrimSpace(p.Description) + "\n\n"
+	}
+	overview += fmt.Sprintf("- Open: %d items, %d points\n- Done: %d items, %d points\n", open, openPts, done, donePts)
+	if len(inbox) > 0 {
+		overview += fmt.Sprintf("- Waiting in the inbox: %d\n", len(inbox))
+	}
+	b.WriteString(overview + "\n")
+	b.WriteString(gb.String())
+	if hasSprint {
+		fmt.Fprintf(&b, "## Active sprint: %s\n\n%s to %s", sp.Name, sp.StartDate.Format("2006-01-02"), sp.EndDate.Format("2006-01-02"))
+		if sp.Goal != "" {
+			fmt.Fprintf(&b, " · Goal: %s", sp.Goal)
+		}
+		b.WriteString("\n\n")
+		for _, d := range inSprint {
+			b.WriteString(line(d) + "\n")
+		}
+		if len(inSprint) == 0 {
+			b.WriteString("_Nothing open in this sprint._\n")
+		}
+		b.WriteString("\n")
+	}
+	names := map[string]string{"doing": "Doing", "review": "Review", "todo": "To do", "backlog": "Backlog"}
+	b.WriteString("## Open items by status\n\n")
+	for _, st := range []string{"doing", "review", "todo", "backlog"} {
+		if len(byStatus[st]) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "### %s\n\n", names[st])
+		for _, d := range byStatus[st] {
 			b.WriteString(line(d) + "\n")
 			if strings.TrimSpace(d.Description) != "" {
 				for _, l := range strings.Split(strings.TrimSpace(d.Description), "\n") {
 					b.WriteString("  > " + l + "\n")
 				}
 			}
+		}
+		b.WriteString("\n")
+	}
+	if open == 0 {
+		b.WriteString("_Nothing open._\n\n")
+	}
+	if len(inbox) > 0 {
+		b.WriteString("## Inbox (not yet triaged)\n\n")
+		for _, d := range inbox {
+			b.WriteString(line(d) + "\n")
 		}
 		b.WriteString("\n")
 	}

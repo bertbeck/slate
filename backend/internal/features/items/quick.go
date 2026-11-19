@@ -146,7 +146,10 @@ func (s *Service) QuickAdd(a *common.Actor, p *projects.Project, text string, dr
 		d := q.Due.Format("2006-01-02")
 		req.DueDate = &d
 	}
-	if q.Assignee != "" {
+	if strings.EqualFold(q.Assignee, "me") {
+		req.AssigneeID = &a.UserID
+		res.Assignee = &a.Name
+	} else if q.Assignee != "" {
 		m, err := s.FindMember(a.WorkspaceID, q.Assignee)
 		if err != nil {
 			return nil, err

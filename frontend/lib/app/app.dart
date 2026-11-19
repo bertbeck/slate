@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/api_client.dart';
+import '../core/theme_mode.dart';
 import '../features/auth/auth_cubit.dart';
 import 'router.dart';
 import 'theme.dart';
@@ -30,13 +31,16 @@ class _SlateAppState extends State<SlateApp> {
       value: widget.api,
       child: BlocProvider<AuthCubit>.value(
         value: _auth,
-        child: MaterialApp.router(
-          title: 'Slate',
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light),
-          darkTheme: buildTheme(Brightness.dark),
-          themeMode: ThemeMode.system,
-          routerConfig: _router,
+        child: ValueListenableBuilder<ThemeMode>(
+          valueListenable: themeMode,
+          builder: (context, mode, _) => MaterialApp.router(
+            title: 'Slate',
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(Brightness.light),
+            darkTheme: buildTheme(Brightness.dark),
+            themeMode: mode,
+            routerConfig: _router,
+          ),
         ),
       ),
     );

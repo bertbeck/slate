@@ -19,6 +19,10 @@ const Prefix = "slate_"
 const (
 	ScopeRead      = "read"
 	ScopeReadWrite = "read_write"
+
+	// ScopeAgent is for AI agents that report but never decide (SPEC §10.15.2).
+	// Until Phase 8b names the routes it may use, it is read-only.
+	ScopeAgent = "agent"
 )
 
 // APIToken is a stored (hashed) token.
@@ -77,8 +81,8 @@ func (s *Service) Create(a *common.Actor, name, scope string) (*Created, error) 
 	if scope == "" {
 		scope = ScopeRead
 	}
-	if scope != ScopeRead && scope != ScopeReadWrite {
-		return nil, common.ErrBadRequest("scope must be read or read_write")
+	if scope != ScopeRead && scope != ScopeReadWrite && scope != ScopeAgent {
+		return nil, common.ErrBadRequest("scope must be read, read_write or agent")
 	}
 	raw := Prefix + common.RandomToken()
 	t := &APIToken{WorkspaceID: a.WorkspaceID, UserID: a.UserID, Name: name, Scope: scope,

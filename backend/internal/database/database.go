@@ -58,12 +58,12 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 // AutoMigrate creates and updates tables, then applies the SQL GORM cannot express.
 func AutoMigrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(
-		&users.User{}, &auth.MagicLinkToken{},
+		&users.User{}, &users.Identity{}, &auth.MagicLinkToken{},
 		&workspaces.Workspace{}, &workspaces.Membership{}, &workspaces.Invitation{},
 		&tokens.APIToken{},
 		&projects.Project{}, &projects.ProjectMember{}, &projects.Label{},
 		&items.Item{}, &items.ItemLabel{}, &items.Vote{}, &items.Watcher{}, &items.Comment{}, &items.Attachment{}, &items.Activity{},
-		&sprints.Sprint{}, &notifications.Notification{}, &imports.Job{},
+		&sprints.Sprint{}, &sprints.Commitment{}, &notifications.Notification{}, &imports.Job{},
 	); err != nil {
 		return err
 	}

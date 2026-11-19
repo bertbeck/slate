@@ -53,6 +53,18 @@ func (s *Sprint) BeforeCreate(*gorm.DB) error {
 // Days is the sprint length in days (inclusive).
 func (s *Sprint) Days() int { return int(s.EndDate.Sub(s.StartDate).Hours()/24) + 1 }
 
+// Commitment is what one person was assigned when a sprint started. It is a
+// snapshot: reassigning an item later does not change it (SPEC §3.6).
+type Commitment struct {
+	SprintID  uuid.UUID `gorm:"type:uuid;primaryKey"`
+	UserID    uuid.UUID `gorm:"type:uuid;primaryKey;index"`
+	Points    int       `gorm:"not null;default:0"`
+	ItemCount int       `gorm:"not null;default:0"`
+	CreatedAt time.Time
+}
+
+func (Commitment) TableName() string { return "sprint_commitments" }
+
 // Totals summarises the work currently in a sprint.
 type Totals struct {
 	Items      int `json:"items"`

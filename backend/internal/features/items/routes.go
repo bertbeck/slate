@@ -18,6 +18,7 @@ func Register(api, scoped *gin.RouterGroup, h *Handler) {
 	scoped.POST("/items/:key/move", h.Move)
 	scoped.POST("/items/:key/verify", h.simple(h.svc.Verify))
 	scoped.POST("/items/:key/vote", h.simple(h.svc.Vote))
+	scoped.POST("/items/:key/keep", h.simple(h.svc.Keep))
 	scoped.DELETE("/items/:key/vote", h.simple(h.svc.Unvote))
 	scoped.POST("/items/:key/triage", h.Triage)
 	scoped.POST("/items/:key/watch", h.watch(true))

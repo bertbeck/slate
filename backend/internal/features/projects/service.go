@@ -374,10 +374,10 @@ func SuggestKey(name string) string {
 func applySettings(p *Project, scale *string, days *int, verify *bool) error {
 	if scale != nil {
 		switch *scale {
-		case ScaleFibonacci, ScaleLinear, ScaleNone:
+		case ScaleFibonacci, ScaleLinear, ScaleHours, ScaleNone:
 			p.PointsScale = *scale
 		default:
-			return common.ErrBadRequest("points_scale must be fibonacci, linear or none")
+			return common.ErrBadRequest("points_scale must be fibonacci, linear, hours or none")
 		}
 	}
 	if days != nil {
@@ -547,6 +547,7 @@ func (s *Service) Delete(a *common.Actor, ref, confirm string) error {
 			"DELETE FROM activity WHERE project_id = @p",
 			"UPDATE items SET parent_id = NULL WHERE project_id = @p",
 			"DELETE FROM items WHERE project_id = @p",
+			"DELETE FROM sprint_commitments WHERE sprint_id IN (SELECT id FROM sprints WHERE project_id = @p)",
 			"DELETE FROM sprints WHERE project_id = @p",
 			"DELETE FROM import_jobs WHERE project_id = @p",
 			"DELETE FROM project_members WHERE project_id = @p",

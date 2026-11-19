@@ -95,6 +95,17 @@ func (s *Service) Verify(a *common.Actor, key string) (*ItemDTO, error) {
 	return s.hydrateOne(it.ID)
 }
 
+// Keep records that someone looked at an idle item and it is still relevant. It resets the
+// idle clock; moving the item to the backlog or closing it uses the normal update.
+func (s *Service) Keep(a *common.Actor, key string) (*ItemDTO, error) {
+	it, _, err := s.ByKey(a, key, projects.PermWrite)
+	if err != nil {
+		return nil, err
+	}
+	s.record(s.db, a, it, "kept", "", nil, "still relevant")
+	return s.hydrateOne(it.ID)
+}
+
 // TriageRequest is POST /items/:key/triage.
 type TriageRequest struct {
 	Action string `json:"action"` // accept | later | decline

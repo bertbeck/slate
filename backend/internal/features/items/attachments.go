@@ -40,6 +40,20 @@ func (s *Service) SignedURL(id uuid.UUID) string {
 	return fmt.Sprintf("/api/v1/files/%s?exp=%d&sig=%s", id, exp, s.sign(id, exp))
 }
 
+// AttachmentsFor lists the files on several items at once (used by the JSON export).
+func (s *Service) AttachmentsFor(ids []uuid.UUID) map[uuid.UUID][]AttachmentDTO {
+	out := map[uuid.UUID][]AttachmentDTO{}
+	if len(ids) == 0 {
+		return out
+	}
+	var rows []Attachment
+	s.db.Where("item_id IN ?", ids).Order("created_at").Find(&rows)
+	for _, r := range rows {
+		out[r.ItemID] = append(out[r.ItemID], AttachmentDTO{ID: r.ID, Name: r.Name, Size: r.Size, Mime: r.Mime, URL: s.SignedURL(r.ID), CreatedAt: r.CreatedAt})
+	}
+	return out
+}
+
 func (s *Service) attachments(itemID uuid.UUID) []AttachmentDTO {
 	var rows []Attachment
 	s.db.Where("item_id = ?", itemID).Order("created_at").Find(&rows)
@@ -86,7 +100,11 @@ func (s *Service) Upload(a *common.Actor, key string, fh *multipart.FileHeader) 
 		return nil, common.ErrBadRequest("files can be up to 10 MB")
 	}
 	mime := fh.Header.Get("Content-Type")
-	att := &Attachment{ID: id, ItemID: it.ID, UploaderID: &a.UserID, Name: name, Size: n, Mime: mime, Path: rel}
+	var uploader *uuid.UUID
+	if a.UserID != uuid.Nil {
+		uploader = &a.UserID // the public intake form has no user
+	}
+	att := &Attachment{ID: id, ItemID: it.ID, UploaderID: uploader, Name: name, Size: n, Mime: mime, Path: rel}
 	if err := s.db.Create(att).Error; err != nil {
 		os.Remove(full)
 		return nil, common.ErrInternal("could not save the attachment")

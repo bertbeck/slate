@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -21,6 +22,7 @@ class _IntakePageState extends State<IntakePage> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   String _kind = 'suggestion';
+  PlatformFile? _file;
   bool _busy = false;
   bool _sent = false;
 
@@ -39,6 +41,17 @@ class _IntakePageState extends State<IntakePage> {
     }
   }
 
+  Future<void> _pickFile() async {
+    final res = await FilePicker.platform.pickFiles(withData: true);
+    if (res == null || res.files.isEmpty) return;
+    final f = res.files.first;
+    if (f.size > 10 * 1024 * 1024) {
+      if (mounted) toast(context, 'Files can be up to 10 MB.');
+      return;
+    }
+    setState(() => _file = f);
+  }
+
   Future<void> _send() async {
     if (_title.text.trim().isEmpty) {
       toast(context, 'Please add a short title.');
@@ -46,13 +59,20 @@ class _IntakePageState extends State<IntakePage> {
     }
     setState(() => _busy = true);
     final ok = await guard(context, () async {
-      await context.read<ApiClient>().post('/intake/${widget.token}', {
+      final api = context.read<ApiClient>();
+      final fields = {
         'title': _title.text.trim(),
         'description': _desc.text.trim(),
         'kind': _kind,
         'name': _name.text.trim(),
         'email': _email.text.trim(),
-      });
+      };
+      final f = _file;
+      if (f != null && f.bytes != null) {
+        await api.postForm('/intake/${widget.token}', fields, f.name, f.bytes!);
+      } else {
+        await api.post('/intake/${widget.token}', fields);
+      }
     });
     if (!mounted) return;
     setState(() {
@@ -86,6 +106,7 @@ class _IntakePageState extends State<IntakePage> {
                                 _sent = false;
                                 _title.clear();
                                 _desc.clear();
+                                _file = null;
                               }),
                               child: const Text('Send another'),
                             ),
@@ -112,6 +133,15 @@ class _IntakePageState extends State<IntakePage> {
                             TextField(controller: _name, decoration: const InputDecoration(labelText: 'Your name (optional)')),
                             const SizedBox(height: 12),
                             TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Your email (optional)')),
+                            const SizedBox(height: 12),
+                            Row(children: [
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _pickFile,
+                                icon: const Icon(Icons.attach_file, size: 18),
+                                label: Text(_file == null ? 'Attach a screenshot or file (optional)' : _file!.name),
+                              ),
+                              if (_file != null) IconButton(onPressed: () => setState(() => _file = null), icon: const Icon(Icons.close, size: 18), tooltip: 'Remove'),
+                            ]),
                             const SizedBox(height: 16),
                             FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? 'Sending…' : 'Send')),
                           ]),

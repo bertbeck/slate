@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api_client.dart';
 import '../../core/widgets.dart';
 import '../../core/mountains.dart';
+import '../../core/theme_mode.dart';
 import '../auth/auth_cubit.dart';
 import 'workspace_cubit.dart';
 
@@ -33,12 +34,37 @@ class WorkspaceShell extends StatelessWidget {
               const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () => showCommandPalette(context, slug, ws),
               const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => showCommandPalette(context, slug, ws),
             },
-            child: Focus(autofocus: true, child: _Chrome(slug: slug, ws: ws, child: child)),
+            child: Focus(autofocus: true, onKeyEvent: (node, e) => _plainKey(context, e, slug, ws), child: _Chrome(slug: slug, ws: ws, child: child)),
           );
         },
       ),
     );
   }
+}
+
+/// Single-key shortcuts: `/` opens search and `C` starts a new item. They stay out of the way
+/// while you are typing in a field or holding a modifier key.
+KeyEventResult _plainKey(BuildContext context, KeyEvent e, String slug, WorkspaceState ws) {
+  if (e is! KeyDownEvent) return KeyEventResult.ignored;
+  final hk = HardwareKeyboard.instance;
+  if (hk.isMetaPressed || hk.isControlPressed || hk.isAltPressed) return KeyEventResult.ignored;
+  final f = FocusManager.instance.primaryFocus;
+  if (f?.context?.widget is EditableText || f?.context?.findAncestorWidgetOfExactType<EditableText>() != null) return KeyEventResult.ignored;
+  if (e.logicalKey == LogicalKeyboardKey.slash) {
+    context.go('/w/$slug/search');
+    return KeyEventResult.handled;
+  }
+  if (e.logicalKey == LogicalKeyboardKey.keyC && ws.canWrite) {
+    final m = RegExp(r'^/w/[^/]+/p/([^/]+)').firstMatch(GoRouterState.of(context).uri.path);
+    final key = m?.group(1) ?? (ws.projects.length == 1 ? '${ws.projects.first['key']}' : null);
+    if (key != null) {
+      context.go('/w/$slug/p/$key/board?new=1');
+    } else {
+      showCommandPalette(context, slug, ws, initialQuery: 'New item');
+    }
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
 }
 
 class _Chrome extends StatelessWidget {
@@ -271,43 +297,63 @@ Color _hex(dynamic v) {
 Color hexColor(dynamic v) => _hex(v);
 
 
-/// Cmd/Ctrl+K: jump anywhere.
-Future<void> showCommandPalette(BuildContext context, String slug, WorkspaceState ws) {
-  final commands = <(String, IconData, String)>[
-    ('My Work', Icons.inbox_outlined, '/w/$slug'),
-    ('Dashboard', Icons.dashboard_outlined, '/w/$slug/dashboard'),
-    ('Sprints', Icons.timelapse, '/w/$slug/sprints'),
-    ('Calendar', Icons.calendar_month_outlined, '/w/$slug/calendar'),
-    ('Search', Icons.search, '/w/$slug/search'),
-    ('Notifications', Icons.notifications_outlined, '/w/$slug/notifications'),
-    ('All projects', Icons.folder_open_outlined, '/w/$slug/projects'),
-    ('People', Icons.group_outlined, '/w/$slug/people'),
-    ('Settings', Icons.settings_outlined, '/w/$slug/settings'),
+/// Cmd/Ctrl+K: jump anywhere, or run a command.
+Future<void> showCommandPalette(BuildContext context, String slug, WorkspaceState ws, {String initialQuery = ''}) {
+  final router = GoRouter.of(context);
+  final auth = context.read<AuthCubit>().state;
+  final commands = <(String, IconData, VoidCallback)>[
+    ('My Work', Icons.inbox_outlined, () => router.go('/w/$slug')),
+    ('Dashboard', Icons.dashboard_outlined, () => router.go('/w/$slug/dashboard')),
+    ('Sprints', Icons.timelapse, () => router.go('/w/$slug/sprints')),
+    ('Calendar', Icons.calendar_month_outlined, () => router.go('/w/$slug/calendar')),
+    ('Search', Icons.search, () => router.go('/w/$slug/search')),
+    ('Notifications', Icons.notifications_outlined, () => router.go('/w/$slug/notifications')),
+    ('All projects', Icons.folder_open_outlined, () => router.go('/w/$slug/projects')),
+    ('People', Icons.group_outlined, () => router.go('/w/$slug/people')),
+    ('Settings', Icons.settings_outlined, () => router.go('/w/$slug/settings')),
+    if (ws.canWrite)
+      for (final p in ws.projects) ('New item in ${p['name']}', Icons.add_circle_outline, () => router.go('/w/$slug/p/${p['key']}/board?new=1')),
     for (final p in ws.projects) ...[
-      ('Go to ${p['name']} — board', Icons.view_kanban_outlined, '/w/$slug/p/${p['key']}/board'),
-      ('Go to ${p['name']} — sprints', Icons.timelapse, '/w/$slug/p/${p['key']}/sprints'),
-      ('Go to ${p['name']} — inbox', Icons.inbox_outlined, '/w/$slug/p/${p['key']}/inbox'),
+      ('Go to ${p['name']} — board', Icons.view_kanban_outlined, () => router.go('/w/$slug/p/${p['key']}/board')),
+      ('Start or close a sprint — ${p['name']}', Icons.timelapse, () => router.go('/w/$slug/p/${p['key']}/sprints')),
+      ('Go to ${p['name']} — inbox', Icons.inbox_outlined, () => router.go('/w/$slug/p/${p['key']}/inbox')),
     ],
+    for (final w in auth.workspaces)
+      if ('${w['slug']}' != slug) ('Switch workspace: ${w['name']}', Icons.swap_horiz, () => router.go('/w/${w['slug']}')),
+    ('Toggle dark / light theme', Icons.contrast, () => toggleTheme(context)),
   ];
   return showDialog<void>(
     context: context,
-    builder: (ctx) => _Palette(commands: commands, onPick: (path) {
-      Navigator.of(ctx).pop();
-      context.go(path);
-    }),
+    builder: (ctx) => _Palette(
+      commands: commands,
+      initialQuery: initialQuery,
+      onPick: (act) {
+        Navigator.of(ctx).pop();
+        act();
+      },
+    ),
   );
 }
 
 class _Palette extends StatefulWidget {
-  const _Palette({required this.commands, required this.onPick});
-  final List<(String, IconData, String)> commands;
-  final ValueChanged<String> onPick;
+  const _Palette({required this.commands, required this.onPick, this.initialQuery = ''});
+  final List<(String, IconData, VoidCallback)> commands;
+  final ValueChanged<VoidCallback> onPick;
+  final String initialQuery;
   @override
   State<_Palette> createState() => _PaletteState();
 }
 
 class _PaletteState extends State<_Palette> {
-  String _q = '';
+  late String _q = widget.initialQuery;
+  late final _ctl = TextEditingController(text: widget.initialQuery);
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final shown = widget.commands.where((c) => c.$1.toLowerCase().contains(_q.toLowerCase())).take(8).toList();
@@ -321,7 +367,8 @@ class _PaletteState extends State<_Palette> {
             padding: const EdgeInsets.all(12),
             child: TextField(
               autofocus: true,
-              decoration: const InputDecoration(hintText: 'Go to…', prefixIcon: Icon(Icons.keyboard_command_key)),
+              controller: _ctl,
+              decoration: const InputDecoration(hintText: 'Go to… or run a command', prefixIcon: Icon(Icons.keyboard_command_key)),
               onChanged: (v) => setState(() => _q = v),
               onSubmitted: (_) {
                 if (shown.isNotEmpty) widget.onPick(shown.first.$3);

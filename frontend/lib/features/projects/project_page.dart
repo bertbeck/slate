@@ -30,7 +30,8 @@ const projectTabs = <String, (String, IconData)>{
 };
 
 class ProjectPage extends StatelessWidget {
-  const ProjectPage({super.key, required this.slug, required this.projectKey, required this.tab});
+  const ProjectPage({super.key, required this.slug, required this.projectKey, required this.tab, this.openCreate = false});
+  final bool openCreate; // opened from the C shortcut or the command palette
   final String slug;
   final String projectKey;
   final String tab;
@@ -58,6 +59,11 @@ class ProjectPage extends StatelessWidget {
           _ => BoardView(slug: slug, myId: myId),
         };
         return Column(children: [
+          if (openCreate && ws.canWrite)
+            _OpenOnce(onOpen: () {
+              showCreateItemSheet(context);
+              context.go('/w/$slug/p/$projectKey/$tab');
+            }),
           Material(
             color: Colors.transparent,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -117,3 +123,22 @@ class ProjectPage extends StatelessWidget {
 }
 
 int asInt(dynamic m, String k) => m is Map && m[k] is num ? (m[k] as num).toInt() : 0;
+
+/// Runs [onOpen] once, right after the page appears. Draws nothing.
+class _OpenOnce extends StatefulWidget {
+  const _OpenOnce({required this.onOpen});
+  final VoidCallback onOpen;
+  @override
+  State<_OpenOnce> createState() => _OpenOnceState();
+}
+
+class _OpenOnceState extends State<_OpenOnce> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onOpen());
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}

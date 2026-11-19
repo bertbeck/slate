@@ -1,8 +1,11 @@
 DATABASE_URL ?= postgres://bert:bert-tenfins@localhost:5433/slate?sslmode=disable
 
-.PHONY: api api-test web-setup web web-lan web-build macos analyze test
+.PHONY: seed-demo api api-test web-setup web web-lan web-build macos analyze test
 api:
 	cd backend && DATABASE_URL='$(DATABASE_URL)' go run ./cmd/server
+# Fill a workspace with a 5,000-item project to check speed:  make seed-demo WS=<workspace-slug>
+seed-demo:
+	cd backend && DATABASE_URL='$(DATABASE_URL)' go run ./cmd/seed-demo -workspace '$(WS)' -items $(or $(ITEMS),5000)
 api-test:
 	cd backend && TEST_DATABASE_URL='$(DATABASE_URL)' go test ./...
 web-setup:

@@ -152,7 +152,7 @@ func (e *env) rawGet(path string) *httptest.ResponseRecorder {
 }
 
 func inviteToken(link string) string {
-	// links look like http://host/#/path?token=... (hash routing)
+	// links look like http://host/path?token=... (path routing)
 	i := strings.Index(link, "?")
 	if i < 0 {
 		return ""

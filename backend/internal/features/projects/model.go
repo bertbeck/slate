@@ -24,6 +24,7 @@ const (
 const (
 	ScaleFibonacci = "fibonacci"
 	ScaleLinear    = "linear"
+	ScaleHours     = "hours" // points are budgeted hours; tickets are sized 4 or 8 (SPEC §10.2)
 	ScaleNone      = "none"
 )
 
@@ -66,7 +67,11 @@ func (p *Project) BeforeCreate(*gorm.DB) error {
 type ProjectMember struct {
 	ProjectID uuid.UUID `gorm:"type:uuid;primaryKey"`
 	UserID    uuid.UUID `gorm:"type:uuid;primaryKey;index"`
-	CreatedAt time.Time
+	// RoleInProject is free text ("student", "contractor") used by check-ins (SPEC §10).
+	RoleInProject string `gorm:"size:40;not null;default:''"`
+	// AcknowledgedAt is set when the member accepts the project's tracking notice (SPEC §10.9).
+	AcknowledgedAt *time.Time
+	CreatedAt      time.Time
 }
 
 func (ProjectMember) TableName() string { return "project_members" }

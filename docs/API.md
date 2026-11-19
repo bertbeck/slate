@@ -92,3 +92,10 @@ POST /digest/send
 ```
 
 Routes after `/files/:id` are relative to `/workspaces/:ws`, except `/intake/:token` (public), `/me/notifications`, `/invitations/*` and `/workspaces` (create/list). Quick-add grammar: `Title #kind !prio @person 3pts ~sprint +label due:fri`.
+
+
+## API tokens (scopes)
+`POST /workspaces/:ws/tokens {name, scope}` with scope `read`, `read_write` or `agent`. The raw token (`slate_...`) is shown once. `agent` is read-only until Phase 8b. Tokens cannot create or delete tokens (people only). `GET /me` works with a token.
+
+## Exports and account
+`GET /workspaces/:ws/projects/:p/export.md` is a readable PROJECT.md; `export.json` holds the project, sprints, items with comments and attachment URLs (signed, 24 hours); `export.csv` is the Jira layout. `GET /me/export` returns your own data. `DELETE /me` returns `200 {"deleted": true, "export": {...}}` with the same data, then removes the account.

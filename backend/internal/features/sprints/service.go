@@ -1,6 +1,7 @@
 package sprints
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -291,11 +292,11 @@ func (s *Service) nextNumber(tx *gorm.DB, wsID uuid.UUID, projectID *uuid.UUID) 
 
 // nextStart is the day after the latest sprint ends (or today).
 func (s *Service) nextStart(wsID uuid.UUID, projectID *uuid.UUID) time.Time {
-	var last *time.Time
+	var last sql.NullTime // NULL when the project has no sprints yet
 	s.scopeQuery(s.db, wsID, projectID).Select("MAX(end_date)").Scan(&last)
 	today := common.Today()
-	if last != nil && last.After(today.AddDate(0, 0, -1)) {
-		return common.DateOnly(*last).AddDate(0, 0, 1)
+	if last.Valid && last.Time.After(today.AddDate(0, 0, -1)) {
+		return common.DateOnly(last.Time).AddDate(0, 0, 1)
 	}
 	return today
 }
@@ -355,6 +356,7 @@ func (s *Service) Delete(a *common.Actor, id uuid.UUID) error {
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		tx.Model(&items.Item{}).Where("sprint_id = ?", sp.ID).Update("sprint_id", nil)
+		tx.Where("sprint_id = ?", sp.ID).Delete(&Commitment{})
 		return tx.Delete(sp).Error
 	})
 }
@@ -385,7 +387,18 @@ func (s *Service) Start(a *common.Actor, id uuid.UUID) (*DTO, error) {
 	now := time.Now()
 	sp.State, sp.StartedAt = StateActive, &now
 	sp.PlannedPoints, sp.PlannedCount = t.Points, t.Items
-	if err := s.db.Save(sp).Error; err != nil {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(sp).Error; err != nil {
+			return err
+		}
+		// Snapshot each assignee's commitment; unassigned items belong to nobody.
+		tx.Where("sprint_id = ?", sp.ID).Delete(&Commitment{})
+		return tx.Exec(`INSERT INTO sprint_commitments (sprint_id, user_id, points, item_count, created_at)
+			SELECT sprint_id, assignee_id, COALESCE(SUM(points), 0), COUNT(*), NOW()
+			FROM items WHERE sprint_id = ? AND assignee_id IS NOT NULL
+			GROUP BY sprint_id, assignee_id`, sp.ID).Error
+	})
+	if err != nil {
 		return nil, common.ErrInternal("could not start sprint")
 	}
 	return s.dto(sp, true, a)

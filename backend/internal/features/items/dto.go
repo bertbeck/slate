@@ -68,6 +68,7 @@ type CommentDTO struct {
 	Author     *users.Brief `json:"author"`
 	AuthorName string       `json:"author_name"`
 	Body       string       `json:"body"`
+	Source     string       `json:"source"`
 	CreatedAt  time.Time    `json:"created_at"`
 	EditedAt   *time.Time   `json:"edited_at"`
 }

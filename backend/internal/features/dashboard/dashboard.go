@@ -188,6 +188,8 @@ func (s *Service) Workspace(a *common.Actor) (map[string]any, error) {
 		Name   string    `json:"name"`
 		Open   int       `json:"open"`
 		Points int       `json:"points"`
+		// Overloaded is true when open points exceed 1.5 times the median of the team.
+		Overloaded bool `json:"overloaded"`
 	}
 	loads := []load{}
 	if len(ids) > 0 {
@@ -195,6 +197,19 @@ func (s *Service) Workspace(a *common.Actor) (map[string]any, error) {
 			FROM items i JOIN users u ON u.id = i.assignee_id
 			WHERE i.project_id IN ? AND i.triage='none' AND i.status <> 'done' AND i.assignee_id IS NOT NULL
 			GROUP BY i.assignee_id, u.name ORDER BY points DESC, open DESC`, ids).Scan(&loads)
+	}
+	allPoints := make([]int, 0, len(loads))
+	for _, l := range loads {
+		allPoints = append(allPoints, l.Points)
+	}
+	for i := range loads {
+		loads[i].Overloaded = overloaded(loads[i].Points, allPoints)
+	}
+	// Items nobody has touched for a week, oldest first, for the "Still relevant?" actions.
+	staleRows := []items.Item{}
+	if len(ids) > 0 {
+		s.db.Where("project_id IN ? AND triage = 'none' AND status IN ('doing','review') AND last_activity_at < ?", ids, time.Now().AddDate(0, 0, -7)).
+			Order("last_activity_at ASC").Limit(20).Find(&staleRows)
 	}
 	var avg float64
 	for _, r := range sprintRows {
@@ -210,7 +225,7 @@ func (s *Service) Workspace(a *common.Actor) (map[string]any, error) {
 	trend := []day{}
 	if len(ids) > 0 {
 		s.db.Raw(`SELECT to_char(date_trunc('day', a.created_at), 'YYYY-MM-DD') AS day, COUNT(*) AS count
-			FROM activities a JOIN items i ON i.id = a.item_id
+			FROM activity a JOIN items i ON i.id = a.item_id
 			WHERE i.project_id IN ? AND a.created_at > now() - interval '30 days'
 			GROUP BY 1 ORDER BY 1`, ids).Scan(&trend)
 	}
@@ -219,6 +234,7 @@ func (s *Service) Workspace(a *common.Actor) (map[string]any, error) {
 		"overdue":       overdue,
 		"blocked":       blocked,
 		"stale":         stale,
+		"stale_items":   s.hydrate(staleRows),
 		"workload":      loads,
 		"activity":      trend,
 		"project_count": len(ps),

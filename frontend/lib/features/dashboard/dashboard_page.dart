@@ -28,6 +28,7 @@ class DashboardPage extends StatelessWidget {
           final sprints = asList(d['sprints']);
           final load = asList(d['workload']);
           final trend = asList(d['activity']);
+          final stale = asList(d['stale_items']);
           final maxPts = load.fold<num>(1, (a, l) => ((l['points'] as num?) ?? 0) > a ? (l['points'] as num) : a);
           return Constrained(
             maxWidth: 900,
@@ -59,6 +60,14 @@ class DashboardPage extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 20),
+              if (stale.isNotEmpty) ...[
+                Text('Still relevant?', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text('In progress or in review, with no activity for a week.', style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                for (final it in stale) _StaleRow(slug: slug, item: it),
+                const SizedBox(height: 20),
+              ],
               Text('Workload (open points per person)', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               Card(
@@ -77,6 +86,7 @@ class DashboardPage extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 10),
                                 Text('${l['points']} pts · ${l['open']} items'),
+                                if (l['overloaded'] == true) ...[const SizedBox(width: 8), const SmallChip('overloaded', color: Colors.red)],
                               ]),
                             ),
                         ]),
@@ -135,5 +145,40 @@ class _Bars extends StatelessWidget {
           ),
         ),
     ]);
+  }
+}
+
+/// One idle item with the three answers to "Still relevant?": keep, backlog, close.
+class _StaleRow extends StatelessWidget {
+  const _StaleRow({required this.slug, required this.item});
+  final String slug;
+  final Json item;
+
+  Future<void> _do(BuildContext context, Future<void> Function(ApiClient api) act) async {
+    final api = context.read<ApiClient>();
+    final load = context.read<LoadCubit<Json>>();
+    final ok = await guard(context, () async {
+      await act(api);
+      await load.load(quiet: true);
+    });
+    if (ok && context.mounted) toast(context, 'Done.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final key = '${item['key']}';
+    final base = '/workspaces/$slug/items/$key';
+    return Card(
+      child: ListTile(
+        onTap: () => context.go('/w/$slug/i/$key'),
+        title: Text('$key  ${item['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text('${item['status']} · last activity ${ago(item['last_activity_at'] as String?)}'),
+        trailing: Wrap(spacing: 4, children: [
+          TextButton(onPressed: () => _do(context, (api) => api.post('$base/keep')), child: const Text('Keep')),
+          TextButton(onPressed: () => _do(context, (api) => api.patch(base, {'status': 'backlog'})), child: const Text('Backlog')),
+          TextButton(onPressed: () => _do(context, (api) => api.patch(base, {'status': 'done'})), child: const Text('Close')),
+        ]),
+      ),
+    );
   }
 }

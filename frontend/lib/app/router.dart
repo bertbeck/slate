@@ -43,14 +43,24 @@ GoRouter buildRouter(AuthCubit auth, ApiClient api) {
     redirect: (context, state) {
       final s = auth.state.status;
       final path = state.uri.path;
-      if (s == AuthStatus.unknown) return path == '/splash' ? null : '/splash';
+      // Sign-in state is still loading: show the splash, but remember where the person was
+      // going so a shared link (/intake/..., /invite?..., /w/acme/i/BAG-1) is not lost.
+      if (s == AuthStatus.unknown) {
+        if (path == '/splash') return null;
+        if (path.startsWith('/intake/')) return null; // the public form needs no sign-in at all
+        final from = path == '/' ? '' : '?from=${Uri.encodeQueryComponent(state.uri.toString())}';
+        return '/splash$from';
+      }
+      final splashFrom = path == '/splash' ? state.uri.queryParameters['from'] : null;
       if (s == AuthStatus.signedOut) {
         if (_isPublic(path)) return null;
-        final from = path == '/' || path == '/splash' ? '' : '?from=${Uri.encodeQueryComponent(state.uri.toString())}';
-        return '/signin$from';
+        if (splashFrom != null && splashFrom.isNotEmpty && _isPublic(Uri.parse(splashFrom).path)) return splashFrom;
+        final target = splashFrom ?? (path == '/' || path == '/splash' ? '' : state.uri.toString());
+        return target.isEmpty ? '/signin' : '/signin?from=${Uri.encodeQueryComponent(target)}';
       }
       // signed in
-      if (path == '/splash' || path == '/signin') return '/';
+      if (path == '/splash') return splashFrom != null && splashFrom.isNotEmpty ? splashFrom : '/';
+      if (path == '/signin') return '/';
       if (path == '/') {
         final ws = auth.state.workspaces;
         if (ws.isEmpty) return '/new-workspace';
@@ -90,6 +100,7 @@ GoRouter buildRouter(AuthCubit auth, ApiClient api) {
               slug: s.pathParameters['ws']!,
               projectKey: s.pathParameters['key']!,
               tab: s.pathParameters['tab']!,
+              openCreate: s.uri.queryParameters['new'] == '1',
             ),
           ),
           GoRoute(path: '/w/:ws/i/:ik', builder: (_, s) => ItemPage(slug: s.pathParameters['ws']!, itemKey: s.pathParameters['ik']!)),
