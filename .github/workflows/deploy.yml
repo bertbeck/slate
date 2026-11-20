@@ -1,0 +1,95 @@
+name: Deploy Slate
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-slate
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache-dependency-path: backend/go.sum
+
+      - name: Vet and build
+        working-directory: backend
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: |
+          go vet ./...
+          go build -trimpath -ldflags="-s -w" -o ../dist/slate-api ./cmd/server
+
+      - name: Copy binary to server
+        run: |
+          printf "%s\n" "${{ secrets.DROPLET_SSH_KEY }}" > ssh_key && chmod 600 ssh_key
+          scp -o StrictHostKeyChecking=no -i ssh_key dist/slate-api ${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}:/home/slate/api/new/
+          rm -f ssh_key
+
+      - name: Swap, restart, health check
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: |
+            set -e
+            cd /home/slate/api
+            chmod +x new/slate-api
+            [ -f slate-api ] && cp -f slate-api slate-api.prev
+            mv -f new/slate-api slate-api
+            sudo systemctl restart slate-api
+            sleep 3
+            sudo systemctl is-active slate-api
+            curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8030/health
+
+  frontend:
+    needs: backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: 'stable'
+
+      - name: Build web
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter build web --release --dart-define=API_BASE_URL=/api/v1
+          tar -C build/web -czf ../web.tgz .
+
+      - name: Copy web build to server
+        run: |
+          printf "%s\n" "${{ secrets.DROPLET_SSH_KEY }}" > ssh_key && chmod 600 ssh_key
+          scp -o StrictHostKeyChecking=no -i ssh_key web.tgz ${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}:/home/slate/web.tgz
+          rm -f ssh_key
+
+      - name: Swap in the new web build
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: |
+            set -e
+            cd /home/slate
+            rm -rf www.new www.old && mkdir www.new
+            tar -xzf web.tgz -C www.new && rm -f web.tgz
+            [ -d www ] && mv www www.old
+            mv www.new www
+
+      - name: Smoke test
+        run: curl -fsS https://slate.tenfins.com/health
