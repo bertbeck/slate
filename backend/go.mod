@@ -3,6 +3,8 @@ module slate
 go 1.24
 
 require (
+	github.com/bertbeck/slate_dev/plugins/time-tracker v0.1.0
+	github.com/bertbeck/slate_dev/sdk/go/slate-sdk v0.1.0
 	github.com/gin-contrib/cors v1.7.6
 	github.com/gin-gonic/gin v1.10.1
 	github.com/golang-jwt/jwt/v5 v5.2.1
@@ -35,4 +37,10 @@ require (
 	golang.org/x/text v0.26.0 // indirect
 	google.golang.org/protobuf v1.36.6 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
+)
+
+// Plugin SDK and compiled-in plugins live in this repo for now (see docs/plugin-sdk).
+replace (
+	github.com/bertbeck/slate_dev/sdk/go/slate-sdk => ../sdk/go/slate-sdk
+	github.com/bertbeck/slate_dev/plugins/time-tracker => ../plugins/time-tracker
 )

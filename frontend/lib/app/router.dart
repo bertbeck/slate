@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/api_client.dart';
+import '../core/plugins.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/auth/auth_pages.dart';
 import '../features/dashboard/calendar_page.dart';
@@ -104,6 +105,10 @@ GoRouter buildRouter(AuthCubit auth, ApiClient api) {
             ),
           ),
           GoRoute(path: '/w/:ws/i/:ik', builder: (_, s) => ItemPage(slug: s.pathParameters['ws']!, itemKey: s.pathParameters['ik']!)),
+          GoRoute(
+            path: '/w/:ws/x/:plugin/:entry',
+            builder: (_, s) => PluginPage(slug: s.pathParameters['ws']!, pluginId: s.pathParameters['plugin']!, entryId: s.pathParameters['entry']!),
+          ),
         ],
       ),
     ],

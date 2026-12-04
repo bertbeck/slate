@@ -20,6 +20,7 @@ import (
 	"slate/internal/features/tokens"
 	"slate/internal/features/users"
 	"slate/internal/features/workspaces"
+	"slate/internal/plugins"
 )
 
 // Connect opens the database with sensible pool settings.
@@ -65,6 +66,11 @@ func AutoMigrate(db *gorm.DB) error {
 		&items.Item{}, &items.ItemLabel{}, &items.Vote{}, &items.Watcher{}, &items.Comment{}, &items.Attachment{}, &items.Activity{},
 		&sprints.Sprint{}, &sprints.Commitment{}, &notifications.Notification{}, &imports.Job{},
 	); err != nil {
+		return err
+	}
+	// Plugin storage and settings (plugin_kv, plugin_settings). Created even when
+	// no plugin is enabled, so turning one on never needs a migration step.
+	if err := db.AutoMigrate(plugins.Models()...); err != nil {
 		return err
 	}
 	for _, stmt := range []string{

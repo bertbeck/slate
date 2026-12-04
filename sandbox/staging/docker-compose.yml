@@ -1,0 +1,17 @@
+# Slate plugin sandbox: the staging API on http://localhost:8040
+#   make sandbox-up      (from the repository root)
+services:
+  staging:
+    build:
+      context: ../..
+      dockerfile: sandbox/staging/Dockerfile
+    ports:
+      - "8040:8040"
+    environment:
+      # Comma-separated plugin IDs to load; empty = all compiled in.
+      PLUGINS: ""
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8040/api/v1/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 10

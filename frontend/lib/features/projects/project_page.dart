@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
 import '../../core/mountains.dart';
+import '../../core/plugins.dart';
 import '../../core/widgets.dart';
 import '../auth/auth_cubit.dart';
 import '../dashboard/overview_view.dart';
@@ -49,7 +50,11 @@ class ProjectPage extends StatelessWidget {
         final ws = context.watch<WorkspaceCubit>().state;
         final inboxCount = (asInt(st.project['counts'], 'inbox'));
         final tabs = projectTabs.keys.where((t) => t != 'settings' || ws.isAdmin).toList();
-        final body = switch (tab) {
+        final pTabs = pluginProjectTabs(context, slug, ws);
+        final pluginTab = pTabs.where((t) => t.route == tab).firstOrNull;
+        final body = pluginTab != null
+            ? pluginTab.tab.builder(context, pluginHost(context, slug), projectKey)
+            : switch (tab) {
           'list' => ListView2(slug: slug, myId: myId),
           'sprints' => SprintsView(slug: slug, projectKey: projectKey),
           'goals' => GoalsView(slug: slug),
@@ -58,6 +63,22 @@ class ProjectPage extends StatelessWidget {
           'settings' => ProjectSettingsView(slug: slug),
           _ => BoardView(slug: slug, myId: myId),
         };
+        Widget tabButton(String route, IconData icon, String label) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: route == tab ? Theme.of(context).colorScheme.primary : Colors.transparent, width: 3))),
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: route == tab ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
+                    shape: const RoundedRectangleBorder(),
+                  ),
+                  onPressed: () => context.go('/w/$slug/p/$projectKey/$route'),
+                  icon: Icon(icon, size: 18),
+                  label: Text(label),
+                ),
+              ),
+            );
         return Column(children: [
           if (openCreate && ws.canWrite)
             _OpenOnce(onOpen: () {
@@ -110,6 +131,7 @@ class ProjectPage extends StatelessWidget {
                       ),
                       ),
                     ),
+                  for (final pt in pTabs) tabButton(pt.route, pt.tab.icon, pt.tab.label),
                 ]),
               ),
               const Divider(),

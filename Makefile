@@ -22,3 +22,6 @@ analyze:
 	cd backend && go vet ./... && cd ../frontend && flutter analyze
 test:
 	cd backend && go test ./... && cd ../frontend && flutter test
+
+# Plugin SDK, sandbox and plugin targets (also the Makefile of Slate_dev).
+include plugins.mk

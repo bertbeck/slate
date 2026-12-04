@@ -44,6 +44,10 @@ type Config struct {
 	WebDir string
 	// DigestEnabled turns the daily-digest ticker on.
 	DigestEnabled bool
+
+	// Plugins lists the compiled-in plugins to load, by ID (env PLUGINS,
+	// comma-separated, empty = none). This is the plugin feature flag.
+	Plugins []string
 }
 
 // Load reads .env (best effort) and then the process environment.
@@ -75,6 +79,7 @@ func Load() *Config {
 		AttachmentsDir: env("ATTACHMENTS_DIR", "./data/attachments"),
 		WebDir:         env("WEB_DIR", ""),
 		DigestEnabled:  envBool("DIGEST_ENABLED", true),
+		Plugins:        splitIDs(env("PLUGINS", "")),
 	}
 }
 
@@ -125,4 +130,15 @@ func parseLevel(raw string) slog.Level {
 	default:
 		return slog.LevelInfo
 	}
+}
+
+// splitIDs splits a comma-separated list, dropping blanks (no "*" fallback).
+func splitIDs(raw string) []string {
+	var out []string
+	for _, p := range strings.Split(raw, ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

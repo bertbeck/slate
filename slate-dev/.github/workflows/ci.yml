@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go - boundary, unit and contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Boundary check (no Slate core imports)
+        run: ./scripts/check-plugin-boundaries.sh
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l sdk sandbox plugins)"
+          if [ -n "$unformatted" ]; then echo "::error::Not gofmt-clean:"; echo "$unformatted"; exit 1; fi
+      - name: Vet and test every module (SDK, sandbox, plugins, contract tests)
+        run: |
+          set -e
+          for mod in $(find . -name go.mod -not -path './.git/*' | sort); do
+            dir=$(dirname "$mod")
+            echo "::group::$dir"
+            (cd "$dir" && go vet ./... && go test -race -count=1 ./...)
+            echo "::endgroup::"
+          done
+
+  flutter:
+    name: Flutter - analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+      - name: Analyze and test every package
+        run: |
+          set -e
+          for pub in sdk/flutter/slate_sdk/pubspec.yaml $(ls plugins/*/flutter/pubspec.yaml 2>/dev/null) sandbox/flutter_host/pubspec.yaml; do
+            dir=$(dirname "$pub")
+            echo "::group::$dir"
+            (cd "$dir" && flutter pub get && flutter analyze --no-fatal-infos && if [ -d test ]; then flutter test; fi)
+            echo "::endgroup::"
+          done
+      - name: Sandbox app builds for the web
+        working-directory: sandbox/flutter_host
+        run: flutter build web --release
+
+  sandbox-image:
+    name: Sandbox Docker image builds and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test the staging API image
+        run: |
+          set -e
+          docker build -f sandbox/staging/Dockerfile -t slate-sandbox .
+          docker run -d --name sb -p 8040:8040 slate-sandbox
+          for i in $(seq 1 30); do curl -fsS localhost:8040/api/v1/health && break; sleep 1; done
+          curl -fsS -X POST localhost:8040/_sandbox/reset | grep -q '"items":42'
+          curl -fsS -H 'Authorization: Bearer sandbox-ava' localhost:8040/api/v1/workspaces/northwind/plugins | grep -q time-tracker
+          docker rm -f sb
+
+  cla:
+    name: CLA signed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}   # the list on the base branch, not the PR's copy
+      - name: Author is listed in CLA-SIGNATURES.md
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ASSOCIATION: ${{ github.event.pull_request.author_association }}
+        run: |
+          if [ "$ASSOCIATION" = "OWNER" ] || [ "$AUTHOR" = "dependabot[bot]" ]; then echo "Maintainer PR: no CLA needed."; exit 0; fi
+          if grep -qiE "^\|[[:space:]]*@?${AUTHOR}[[:space:]]*\|" CLA-SIGNATURES.md; then
+            echo "CLA on file for $AUTHOR."
+          else
+            echo "::error::@$AUTHOR has not signed the CLA yet. See CONTRIBUTING.md (a maintainer adds you to CLA-SIGNATURES.md once the signed CLA is received)."
+            exit 1
+          fi

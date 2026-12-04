@@ -1,0 +1,23 @@
+{
+  "id": "time-tracker",
+  "name": "Time Tracker",
+  "version": "0.1.0",
+  "sdkVersion": "0.1.0",
+  "description": "Start and stop a timer on any item. Timers stop automatically when the item is done.",
+  "scopes": ["items:read", "projects:read", "storage", "settings:read"],
+  "events": ["item.status_changed"],
+  "routes": [
+    {"method": "POST", "path": "/items/{key}/start"},
+    {"method": "POST", "path": "/items/{key}/stop"},
+    {"method": "GET", "path": "/items/{key}"},
+    {"method": "GET", "path": "/projects/{key}/totals"},
+    {"method": "GET", "path": "/me/running"}
+  ],
+  "ui": [
+    {"slot": "item.side_panel", "id": "timer", "label": "Time"},
+    {"slot": "project.tab", "id": "time", "label": "Time"}
+  ],
+  "settings": [
+    {"key": "max_hours_per_entry", "type": "int", "label": "Cap a single time entry at (hours)", "default": 12}
+  ]
+}

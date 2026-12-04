@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/plugins.dart';
 import '../../core/api_client.dart';
 import '../../core/widgets.dart';
 import '../../core/mountains.dart';
@@ -236,6 +237,10 @@ class _Sidebar extends StatelessWidget {
                           child: Text('${ws.unread}', style: const TextStyle(color: _kDusk, fontSize: 11, fontWeight: FontWeight.w800)),
                         )
                       : null),
+              if (pluginNavEntries(context, slug, ws).isNotEmpty) ...[
+                section('PLUGINS'),
+                for (final (p, e) in pluginNavEntries(context, slug, ws)) item(e.icon, e.label, '/w/$slug/x/${p.id}/${e.id}'),
+              ],
               section('PROJECTS'),
               for (final p in ws.projects)
                 ListTile(

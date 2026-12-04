@@ -9,7 +9,10 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	sdk "github.com/bertbeck/slate_dev/sdk/go/slate-sdk"
+
 	"slate/internal/common"
+	"slate/internal/events"
 	"slate/internal/features/items"
 	"slate/internal/features/projects"
 )
@@ -19,6 +22,16 @@ type Service struct {
 	db       *gorm.DB
 	projects *projects.Service
 	items    *items.Service
+	events   *events.Bus // optional; see SetEvents
+}
+
+// SetEvents connects the service to the event bus (sprint.started, sprint.completed).
+func (s *Service) SetEvents(b *events.Bus) { s.events = b }
+
+func (s *Service) emitSprint(eventType string, a *common.Actor, sp *Sprint) {
+	s.events.Emit(eventType, sp.WorkspaceID, a, sdk.SprintEventData{
+		SprintID: sp.ID.String(), Name: sp.Name, ProjectKey: s.projectKey(sp.ProjectID),
+	})
 }
 
 // NewService builds the service.
@@ -401,6 +414,7 @@ func (s *Service) Start(a *common.Actor, id uuid.UUID) (*DTO, error) {
 	if err != nil {
 		return nil, common.ErrInternal("could not start sprint")
 	}
+	s.emitSprint(sdk.EventSprintStarted, a, sp)
 	return s.dto(sp, true, a)
 }
 
@@ -496,6 +510,7 @@ func (s *Service) Close(a *common.Actor, id uuid.UUID, req CloseRequest) (*Close
 		}
 		return nil, common.ErrInternal("could not close sprint")
 	}
+	s.emitSprint(sdk.EventSprintCompleted, a, sp)
 	if res.Sprint, err = s.dto(sp, true, a); err != nil {
 		return nil, err
 	}

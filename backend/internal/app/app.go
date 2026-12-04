@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"slate/internal/common"
 	"slate/internal/config"
+	"slate/internal/events"
 	"slate/internal/features/auth"
 	"slate/internal/features/digest"
 	"slate/internal/features/items"
@@ -26,6 +28,7 @@ import (
 	"slate/internal/features/workspaces"
 	"slate/internal/mail"
 	"slate/internal/middleware"
+	"slate/internal/plugins"
 )
 
 // App is the wired application.
@@ -43,6 +46,8 @@ type App struct {
 	Mailer     mail.Mailer
 	Users      *users.Service
 	Digest     *digest.Service
+	Events     *events.Bus
+	Plugins    *plugins.Registry
 	stop       context.CancelFunc
 }
 
@@ -59,6 +64,12 @@ func New(cfg *config.Config, db *gorm.DB, mailer mail.Mailer) *App {
 	app.Workspaces.SetProjectAdder(app.Projects)
 	app.Items = items.NewService(db, app.Projects, userRepo, app.Workspaces, app.Notif, cfg)
 	app.Sprints = sprints.NewService(db, app.Projects, app.Items)
+	if len(cfg.Plugins) > 0 {
+		// Events exist only for plugins in v0.1; with none enabled, nothing is emitted.
+		app.Events = events.NewBus(slog.Default())
+		app.Items.SetEvents(app.Events)
+		app.Sprints.SetEvents(app.Events)
+	}
 	tokenSvc := tokens.NewService(db)
 
 	authRepo := auth.NewRepository(db)
@@ -106,6 +117,13 @@ func New(cfg *config.Config, db *gorm.DB, mailer mail.Mailer) *App {
 	sprints.Register(scoped, sprints.NewHandler(app.Sprints))
 
 	app.Extend(api, scoped, required)
+	if app.Events != nil {
+		app.Plugins = plugins.Load(context.Background(), cfg.Plugins, plugins.Deps{
+			DB: db, Items: app.Items, Projects: app.Projects, Workspaces: app.Workspaces,
+			Bus: app.Events, Logger: slog.Default(),
+		})
+		app.Plugins.Mount(scoped)
+	}
 	serveWeb(r, cfg)
 	return app
 }

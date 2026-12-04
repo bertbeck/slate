@@ -1,0 +1,124 @@
+name: Plugin compatibility (slate_dev plugins on the real core)
+
+# Links every contributor plugin from bertbeck/slate_dev into this build and
+# tests it against the real core: real auth, permissions, Postgres and event
+# bus (backend TestPluginContractsAgainstRealCore), plus each plugin's own tests
+# and a full frontend build with the plugins compiled in.
+#
+# Run it for a contributor's pull request in slate_dev:
+#   Actions -> this workflow -> Run workflow -> slate_dev_ref: refs/pull/<N>/head
+#
+# Needs secret SLATE_DEV_DEPLOY_KEY (see docs/plugin-sdk/05-repos-and-ci.md)
+# while slate_dev is private. If slate_dev is public, no secret is needed.
+#
+# SECURITY: this job runs contributor code (their tests and plugin) next to
+# the core source. Review the plugin's code before running it on a pull
+# request. Credentials are not left on disk (persist-credentials: false), but
+# the core source itself is in the workspace.
+on:
+  workflow_dispatch:
+    inputs:
+      slate_dev_ref:
+        description: "slate_dev branch, tag or PR ref (e.g. main or refs/pull/3/head)"
+        default: main
+        required: true
+  schedule:
+    - cron: "17 6 * * 1"   # weekly, Monday 06:17 UTC: catches core changes that break plugins
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: slate
+          POSTGRES_PASSWORD: slate
+          POSTGRES_DB: slate_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U slate" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://slate:slate@localhost:5432/slate_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out slate_dev
+        uses: actions/checkout@v4
+        with:
+          repository: bertbeck/slate_dev
+          ref: ${{ inputs.slate_dev_ref || 'main' }}
+          path: _slate_dev
+          ssh-key: ${{ secrets.SLATE_DEV_DEPLOY_KEY }}
+          persist-credentials: false   # contributor code runs later in this job
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Link contributor plugins into this build
+        id: link
+        run: |
+          set -e
+          core_ids=$(grep -oE '^\s*"[a-z][a-z0-9-]+": func' backend/internal/plugins/available.go | grep -oE '"[^"]+"' | tr -d '"')
+          linked=""
+          for manifest in _slate_dev/plugins/*/plugin.json; do
+            [ -f "$manifest" ] || continue
+            dir=$(dirname "$manifest")
+            id=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['id'])" "$manifest")
+            if echo "$core_ids" | grep -qx "$id"; then echo "skip $id (already part of the core build)"; continue; fi
+            ./scripts/link-plugin.sh "$dir"
+            linked="$linked $id"
+          done
+          echo "linked=${linked# }" >> "$GITHUB_OUTPUT"
+          echo "Linked plugins: ${linked:-none}"
+
+      - name: Each contributor plugin's own unit and contract tests
+        if: steps.link.outputs.linked != ''
+        run: |
+          set -e
+          for id in ${{ steps.link.outputs.linked }}; do
+            for dir in "_slate_dev/plugins/$id" "_slate_dev/plugins/$id/contract"; do
+              [ -f "$dir/go.mod" ] || continue
+              echo "::group::$dir"
+              (cd "$dir" && go vet ./... && go test -race -count=1 ./...)
+              echo "::endgroup::"
+            done
+          done
+
+      - name: Boundary check (core SDK + linked plugins)
+        run: ./scripts/check-plugin-boundaries.sh
+
+      - name: Real-core contract test for every compiled-in plugin
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test -race -count=1 -p 1 -run 'TestPluginContractsAgainstRealCore|TestTimeTrackerEndToEnd|TestPluginsOffByDefault' -v ./internal/app
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+
+      - name: Frontend with the plugins compiled in
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter build web --release --dart-define=API_BASE_URL=/api/v1
+
+      - name: Contributor plugins' Flutter tests
+        if: steps.link.outputs.linked != ''
+        run: |
+          set -e
+          for id in ${{ steps.link.outputs.linked }}; do
+            dir="_slate_dev/plugins/$id/flutter"
+            [ -f "$dir/pubspec.yaml" ] || continue
+            (cd "$dir" && flutter pub get && flutter analyze --no-fatal-infos && if [ -d test ]; then flutter test; fi)
+          done

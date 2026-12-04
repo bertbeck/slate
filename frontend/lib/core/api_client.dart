@@ -80,6 +80,7 @@ class ApiClient {
       _send(() => _dio.get(path, queryParameters: _clean(query)));
   Future<dynamic> post(String path, [Object? body]) => _send(() => _dio.post(path, data: body ?? {}));
   Future<dynamic> patch(String path, Object body) => _send(() => _dio.patch(path, data: body));
+  Future<dynamic> put(String path, Object body) => _send(() => _dio.put(path, data: body));
   Future<dynamic> delete(String path) => _send(() => _dio.delete(path));
 
   Future<dynamic> upload(String path, String filename, List<int> bytes) => _send(() => _dio.post(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/plugins.dart';
 import '../../core/api_client.dart';
 import '../../core/load_cubit.dart';
 import '../../core/models.dart';
@@ -85,6 +86,7 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ]),
+          ...pluginSettingsSections(context, slug, ws),
           if (!ws.isGuest) _TokensCard(slug: slug),
           _Card(title: 'Your data', children: [
             Text('Everything is yours. Download it or delete your account at any time.', style: Theme.of(context).textTheme.bodySmall),
