@@ -23,6 +23,11 @@ dependencies:
   uuid: ^4.5.1
   file_picker: ^10.1.0
   flutter_markdown: ^0.7.7
+  # Plugin SDK and compiled-in plugins (shown only when the server enables them).
+  slate_sdk:
+    path: ../sdk/flutter/slate_sdk
+  slate_time_tracker:
+    path: ../plugins/time-tracker/flutter
 
 dev_dependencies:
   flutter_test:

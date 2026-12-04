@@ -521,6 +521,8 @@ func (s *Service) Update(a *common.Actor, key string, patch map[string]json.RawM
 	if err != nil {
 		return nil, err
 	}
+	fromStatus := it.Status
+	var pe *pendingEvent
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		res, err := s.applyPatch(tx, a, p, it, patch)
 		if err != nil {
@@ -536,10 +538,15 @@ func (s *Service) Update(a *common.Actor, key string, patch map[string]json.RawM
 			s.record(tx, a, it, "updated", c.Field, c.Old, c.New)
 		}
 		s.notifyPatch(tx, a, it, res)
+		ev := s.pending(it, p.Key, fromStatus, res)
+		pe = &ev
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if pe != nil {
+		s.emitUpdated(a, *pe)
 	}
 	return s.hydrateOne(it.ID)
 }
@@ -581,6 +588,8 @@ func (s *Service) Move(a *common.Actor, key string, req MoveRequest) (*ItemDTO, 
 	} else if req.ClearSprint {
 		patch["sprint_id"] = json.RawMessage("null")
 	}
+	fromStatus := it.Status
+	var pe *pendingEvent
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		res, err := s.applyPatch(tx, a, p, it, patch)
 		if err != nil {
@@ -616,10 +625,15 @@ func (s *Service) Move(a *common.Actor, key string, req MoveRequest) (*ItemDTO, 
 			s.record(tx, a, it, "updated", c.Field, c.Old, c.New)
 		}
 		s.notifyPatch(tx, a, it, res)
+		ev := s.pending(it, p.Key, fromStatus, res)
+		pe = &ev
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if pe != nil {
+		s.emitUpdated(a, *pe)
 	}
 	return s.hydrateOne(it.ID)
 }
@@ -646,12 +660,14 @@ func (s *Service) Bulk(a *common.Actor, req BulkRequest) ([]ItemDTO, error) {
 		}
 	}
 	ids := make([]uuid.UUID, 0, len(req.Keys))
+	var pes []pendingEvent
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		for _, key := range req.Keys {
 			it, p, err := s.ByKey(a, key, projects.PermWrite)
 			if err != nil {
 				return err
 			}
+			fromStatus := it.Status
 			res, err := s.applyPatch(tx, a, p, it, req.Patch)
 			if err != nil {
 				var api *common.APIError
@@ -668,6 +684,7 @@ func (s *Service) Bulk(a *common.Actor, req BulkRequest) ([]ItemDTO, error) {
 					s.record(tx, a, it, "updated", c.Field, c.Old, c.New)
 				}
 				s.notifyPatch(tx, a, it, res)
+				pes = append(pes, s.pending(it, p.Key, fromStatus, res))
 			}
 			ids = append(ids, it.ID)
 		}
@@ -679,6 +696,9 @@ func (s *Service) Bulk(a *common.Actor, req BulkRequest) ([]ItemDTO, error) {
 			return nil, api
 		}
 		return nil, common.ErrBadRequest("%s", err.Error())
+	}
+	for _, pe := range pes {
+		s.emitUpdated(a, pe)
 	}
 	var rows []Item
 	s.db.Where("id IN ?", ids).Order("number").Find(&rows)

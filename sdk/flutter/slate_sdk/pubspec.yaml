@@ -1,0 +1,17 @@
+name: slate_sdk
+description: Slate plugin SDK for Flutter - UI slots, plugin registry, typed API client and theme tokens.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.7.0 <4.0.0"
+  flutter: ">=3.29.0"
+
+# Only Flutter itself. The SDK must never depend on Slate's app code.
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

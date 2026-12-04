@@ -1,0 +1,90 @@
+name: Publish to slate_dev
+
+# Slate (this private repo) is the source of truth for the SDK, sandbox,
+# sample plugin and developer docs. After each change on main, this builds the
+# Slate_dev package, proves it holds no core code (check-slate-dev-contents.sh)
+# and syncs it into bertbeck/slate_dev. Contributor plugins and
+# CLA-SIGNATURES.md in slate_dev are never touched.
+#
+# Needs secret SLATE_DEV_DEPLOY_KEY: a deploy key on slate_dev with write
+# access (see docs/plugin-sdk/05-repos-and-ci.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'sdk/**'
+      - 'sandbox/**'
+      - 'plugins/time-tracker/**'
+      - 'docs/plugin-sdk/02-sdk-reference.md'
+      - 'docs/plugin-sdk/03-sandbox-guide.md'
+      - 'docs/plugin-sdk/04-slate-dev-contents.md'
+      - 'docs/plugin-sdk/README.slate-dev.md'
+      - 'slate-dev/**'
+      - 'plugins.mk'
+      - 'scripts/check-plugin-boundaries.sh'
+      - 'scripts/check-slate-dev-contents.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-slate-dev
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Build and check the Slate_dev package
+        run: ./scripts/check-slate-dev-contents.sh --out "$RUNNER_TEMP/slate_dev_export"
+
+      - name: Check for the deploy key
+        id: key
+        env:
+          KEY: ${{ secrets.SLATE_DEV_DEPLOY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::SLATE_DEV_DEPLOY_KEY is not set, so nothing was published. See docs/plugin-sdk/05-repos-and-ci.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out slate_dev
+        if: steps.key.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: bertbeck/slate_dev
+          path: _slate_dev
+          ssh-key: ${{ secrets.SLATE_DEV_DEPLOY_KEY }}
+
+      - name: Sync owned paths and push
+        if: steps.key.outputs.ok == 'true'
+        env:
+          EXPORT: ${{ runner.temp }}/slate_dev_export
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -e
+          cd _slate_dev
+          # Paths slate owns: replaced wholesale. Everything else (contributor plugins,
+          # CLA-SIGNATURES.md, other files) is left alone.
+          for path in sdk sandbox plugins/time-tracker docs scripts .github; do
+            rm -rf "$path"
+            mkdir -p "$(dirname "$path")"
+            cp -R "$EXPORT/$path" "$path"
+          done
+          for file in Makefile README.md LICENSE NOTICE CLA.md CONTRIBUTING.md SECURITY.md .gitignore; do
+            cp "$EXPORT/$file" "$file"
+          done
+          [ -f CLA-SIGNATURES.md ] || cp "$EXPORT/CLA-SIGNATURES.md" CLA-SIGNATURES.md
+          git add -A
+          if git diff --cached --quiet; then echo "slate_dev is already up to date."; exit 0; fi
+          git -c user.name="slate-publisher" -c user.email="noreply@github.com" commit -q -m "Publish from slate@${SOURCE_SHA::7}"
+          git push origin HEAD

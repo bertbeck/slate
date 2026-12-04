@@ -11,6 +11,7 @@ import (
 
 	"slate/internal/common"
 	"slate/internal/config"
+	"slate/internal/events"
 	"slate/internal/features/notifications"
 	"slate/internal/features/projects"
 	"slate/internal/features/users"
@@ -25,6 +26,7 @@ type Service struct {
 	ws       *workspaces.Service
 	notif    *notifications.Service
 	cfg      *config.Config
+	events   *events.Bus // optional; see SetEvents
 }
 
 // NewService builds the service.
@@ -499,6 +501,9 @@ func (s *Service) create(a *common.Actor, p *projects.Project, req CreateRequest
 	})
 	if err != nil {
 		return nil, err
+	}
+	if !req.Import {
+		s.emitCreated(a, it, p.Key)
 	}
 	return it, nil
 }

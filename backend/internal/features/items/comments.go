@@ -116,6 +116,7 @@ func (s *Service) AddComment(a *common.Actor, key, body string) (*CommentDTO, er
 	if err != nil {
 		return nil, err
 	}
+	s.emitComment(a, it, c)
 	out := CommentDTO{ID: c.ID, AuthorName: a.Name, Body: c.Body, Source: c.Source, CreatedAt: c.CreatedAt,
 		Author: &users.Brief{ID: a.UserID, Name: a.Name, Email: a.Email}}
 	return &out, nil

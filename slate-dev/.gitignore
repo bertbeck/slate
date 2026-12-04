@@ -1,0 +1,15 @@
+# Go
+*.test
+*.out
+/sandbox/staging/staging
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+# Editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store

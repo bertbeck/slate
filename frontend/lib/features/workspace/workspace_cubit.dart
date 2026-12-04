@@ -12,6 +12,7 @@ class WorkspaceState extends Equatable {
     this.projects = const [],
     this.members = const [],
     this.unread = 0,
+    this.plugins = const [],
   });
   final bool loading;
   final String? error;
@@ -20,6 +21,9 @@ class WorkspaceState extends Equatable {
   final List<Json> members;
   final int unread;
 
+  /// Plugins the server has enabled: [{id, name, version, ui, settings}].
+  final List<Json> plugins;
+
   String get role => '${workspace['role'] ?? 'guest'}';
   bool get isAdmin => role == 'owner' || role == 'admin';
   bool get isGuest => role == 'guest';
@@ -27,7 +31,7 @@ class WorkspaceState extends Equatable {
   String get name => '${workspace['name'] ?? ''}';
 
   @override
-  List<Object?> get props => [loading, error, workspace, projects, members, unread];
+  List<Object?> get props => [loading, error, workspace, projects, members, unread, plugins];
 }
 
 /// Everything that is true for the whole workspace: projects, people, bell count.
@@ -51,9 +55,15 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
         final n = asJson(await api.get('/me/notifications', query: {'unread': 'true', 'page_size': 1}));
         unread = ((n['page'] as Map?)?['total'] as num?)?.toInt() ?? unread;
       } catch (_) {}
+      var plugins = state.plugins;
+      try {
+        plugins = asList(asJson(await api.get('$base/plugins'))['data']);
+      } on ApiException {
+        plugins = const []; // 404 when the server runs with no plugins
+      }
       await api.setLastWorkspace(slug);
       if (!isClosed) {
-        emit(WorkspaceState(loading: false, workspace: ws, projects: projects, members: members, unread: unread));
+        emit(WorkspaceState(loading: false, workspace: ws, projects: projects, members: members, unread: unread, plugins: plugins));
       }
     } on ApiException catch (e) {
       if (!isClosed) emit(WorkspaceState(loading: false, error: e.message));
@@ -69,7 +79,8 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
           workspace: state.workspace,
           projects: state.projects,
           members: state.members,
-          unread: total));
+          unread: total,
+          plugins: state.plugins));
     } catch (_) {}
   }
 

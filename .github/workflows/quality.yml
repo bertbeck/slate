@@ -1,0 +1,97 @@
+name: Quality
+
+# Runs on every pull request (and on demand). Deploys stay in deploy.yml.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend - vet, gofmt, tests on Postgres (incl. plugin contracts on the real core)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: slate
+          POSTGRES_PASSWORD: slate
+          POSTGRES_DB: slate_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U slate" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://slate:slate@localhost:5432/slate_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache-dependency-path: backend/go.sum
+      - name: gofmt
+        working-directory: backend
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "::error::Not gofmt-clean:"; echo "$unformatted"; exit 1; fi
+      - name: Vet
+        working-directory: backend
+        run: go vet ./...
+      - name: Test (race detector, one package at a time - they share the database)
+        working-directory: backend
+        run: go test -race -count=1 -p 1 ./...
+
+  plugin-sdk:
+    name: Plugin SDK, sandbox and Slate_dev package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Boundary check
+        run: ./scripts/check-plugin-boundaries.sh
+      - name: Test SDK, sandbox and plugin modules
+        run: |
+          set -e
+          for dir in sdk/go/slate-sdk sandbox/mock-core sandbox/contract-tests sandbox/staging $(for m in plugins/*/go.mod plugins/*/contract/go.mod; do [ -f "$m" ] && dirname "$m"; done); do
+            echo "::group::$dir"
+            (cd "$dir" && go vet ./... && go test -race -count=1 ./...)
+            echo "::endgroup::"
+          done
+      - name: Slate_dev package stands alone (no core code, no secrets)
+        run: ./scripts/check-slate-dev-contents.sh
+
+  flutter:
+    name: Flutter - analyze, test, build web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+      - name: SDK, plugin and sandbox packages
+        run: |
+          set -e
+          for dir in sdk/flutter/slate_sdk $(for p in plugins/*/flutter/pubspec.yaml; do [ -f "$p" ] && dirname "$p"; done) sandbox/flutter_host; do
+            echo "::group::$dir"
+            (cd "$dir" && flutter pub get && flutter analyze --no-fatal-infos && if [ -d test ]; then flutter test; fi)
+            echo "::endgroup::"
+          done
+      - name: Frontend analyze and test
+        working-directory: frontend
+        run: |
+          flutter pub get
+          # Errors fail the build; warnings already in the app are reported, not fatal.
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+      - name: Frontend builds for the web
+        working-directory: frontend
+        run: flutter build web --release --dart-define=API_BASE_URL=/api/v1

@@ -1,0 +1,15 @@
+# Local secrets
+.env
+!.env.example
+
+# Flutter / Dart build output (SDK, plugins, sandbox)
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+/sdk/**/pubspec.lock
+/plugins/**/pubspec.lock
+/sandbox/**/pubspec.lock
+
+# OS
+.DS_Store

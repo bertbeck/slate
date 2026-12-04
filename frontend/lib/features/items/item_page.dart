@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:go_router/go_router.dart';
+import 'package:slate_sdk/slate_sdk.dart' show SlateItemRef;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/load_cubit.dart';
 import '../../core/mention_field.dart';
 import '../../core/models.dart';
+import '../../core/plugins.dart';
 import '../../core/widgets.dart';
 import '../workspace/workspace_cubit.dart';
 
@@ -210,7 +212,12 @@ class _ItemBodyState extends State<_ItemBody> {
       final pc = asJson(ws.projects.firstWhere((p) => p['key'] == it.projectKey, orElse: () => <String, dynamic>{}));
       final scale = '${asJson(pc['settings'])['points_scale'] ?? 'fibonacci'}';
       final pointOptions = scale == 'fibonacci' ? [1, 2, 3, 5, 8, 13, 21] : scale == 'linear' ? [for (var i = 1; i <= 10; i++) i] : scale == 'hours' ? [4, 8] : <int>[];
-      final props = _props(context, it, canWrite, members, sprints, pointOptions);
+      final pluginPanels = pluginItemPanels(
+          context, widget.slug, ws, SlateItemRef(key: it.key, projectKey: it.projectKey, title: it.title, status: it.status));
+      final props = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _props(context, it, canWrite, members, sprints, pointOptions),
+        for (final w in pluginPanels) ...[const Divider(height: 24), w],
+      ]);
       final main = _main(context, it, j, canWrite, children, comments, attachments, activity);
       return Scaffold(
         appBar: AppBar(

@@ -1,0 +1,25 @@
+name: slate_sandbox_host
+description: Minimal Slate shell that renders plugin UI slots against the sandbox staging API.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.7.0 <4.0.0"
+  flutter: ">=3.29.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  slate_sdk:
+    path: ../../sdk/flutter/slate_sdk
+  # Your plugin goes here, next to the sample:
+  slate_time_tracker:
+    path: ../../plugins/time-tracker/flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
